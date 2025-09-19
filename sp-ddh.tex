@@ -1,0 +1,273 @@
+\documentclass[10pt,a4paper]{article}
+%\usepackage{fullpage}
+\usepackage{fancyvrb}
+%\usepackage[latin1]{inputenc}
+
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{framed}
+\usepackage{pstricks}    %for embedding pspicture.
+\usepackage{graphicx}
+\usepackage[colorlinks=true, linkcolor=blue, urlcolor=cyan]{hyperref}
+% (1) choose a font that is available as T1
+% for example:
+\usepackage{lmodern}
+\usepackage{booktabs}
+% (2) specify encoding
+\usepackage[T1]{fontenc}
+
+% (3) load symbol definitions
+%\usepackage{textcomp}
+\usepackage{ifxetex,ifluatex}
+\usepackage{fixltx2e} % provides \textsubscript
+\ifnum 0\ifxetex 1\fi\ifluatex 1\fi=0 % if pdftex
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provides euro and other symbols
+\else % if luatex or xelatex
+  \usepackage{unicode-math}
+  \defaultfontfeatures{Ligatures=TeX,Scale=MatchLowercase}
+\fi
+% needed for small caption fonts
+%\usepackage[skip=2pt]{caption}
+
+%\DeclareCaptionFormat{myformat}{\fontsize{8}{9}\selectfont#1#2#3}
+%\captionsetup{format=myformat}
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\bibliographystyle{plain}
+
+\setlength{\parindent}{0pt}
+
+
+\usepackage{amsmath,amssymb, amsthm}
+\usepackage{array}
+
+
+% Define theorem-like environments
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{property}{Property}
+\theoremstyle{definition}   % upright text
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}       % upright text, italic header
+\newtheorem{remark}{Remark}
+\newcommand{\G}{\mathbb{G}}
+\newcommand{\Zq}{\mathbb{Z}_q}
+\newcommand{\Adv}{\mathsf{Adv}}
+\newcommand{\Exp}{\mathsf{Exp}}
+\newcommand{\unl}{\mathsf{unl}}
+\newcommand{\ddh}{\mathsf{ddh}}
+\newcommand{\A}{\mathcal{A}}
+\newcommand{\B}{\mathcal{B}}
+\newcommand{\getsr}{\xleftarrow{\$}}
+\newcommand{\hash}{H}
+
+\begin{document}
+
+\section*{Unlinkability of SilentPayments destination addresses}
+
+The protocol is defined \href{https://github.com/bitcoin/bips/blob/master/bip-0352.mediawiki}{here}.
+
+\subsection*{Overview}
+
+In short, we demonstrate here that the assumption of unlinkability (which we define formally in Property 1), to outside observers, not possessing the scanning key, of different generated SilentPayments-generated addresses, follows from the hardness of DDH for the group in which the protocol is instantiated (here, the secp256k1 group). But with at least one non-obvious nuance: the adversary should reasonably be given access to an oracle to produce arbitrary \emph{other} SilentPayments destination addresses (it is after all extremely plausible that an adversary may have access to such data); but to simulate that situation, the reduction from unlinkability to DDH faces a problem: without possession of the secret key in the DDH triple $(A, B, Z)$ corresponding to the scanning key (say, $B$), it cannot produce actual hash outputs like $\mathbb{H}(bA)$. Using the random oracle model, as here, to ``patch'' values, provides a statistically satisfactory argument, however, with an obvious negligible correction due to the possibility of hash collisions.
+
+\vskip 0.3in
+
+We treat SilentPayments as a special case of a more general protocol \textbf{Dual-Key-Stealth-Address} with the following definition:
+
+\subsubsection*{Dual-Key Stealth Address (DKSA) protocol}
+
+A DKSA protocol consists of a tuple of ppt algorithms, \emph{Setup}, \emph{Send}, \emph{ObserveReceipt}, \emph{Spend}, defined over a cyclic group $(\mathbb{G}, +)$ of order $q$ with generator $G$ for which the DDH problem is hard, and a hash function $\mathbb{H}: \mathbb{G} \rightarrow \mathbb{Z}_q$. Note that our definition does \textbf{not} include specific actions to ``notify'' the receiver, as was seen for example \href{https://github.com/bitcoin/bips/blob/master/bip-0047.mediawiki}{here}, as SilentPayments has its own functionality that slots into the ``ObserveReceipt'' step (see the above protocol documentation), but is not relevant for this document.
+
+\begin{enumerate}
+\item \textbf{Setup}$(1^{\lambda}) \rightarrow (sk, pk)$.
+\begin{itemize}
+\item Sample $b_{sc}, b_{sp} \leftarrow \mathbb{Z}_q$
+\item Define the scanning public key $B_{sc} = b_{sc}G$
+\item Define the spending public key $B_{sp} = b_{sp}G$
+\item Output $(sk, pk) = ((b_{sc}, b_{sp}), (B_{sc}, B_{sp}))$
+\end{itemize}
+
+\item \textbf{Send}$(pk) \rightarrow (A, P)$.
+\begin{itemize}
+\item Parse $(B_{sc}, B_{sp}) = pk$.
+\item Sample \emph{or select} $a \leftarrow \mathbb{Z}_q$, and $A = aG$.
+\item Calculate $P_i = B_{sp} + \mathbb{H}(aB_{sc}, m_i)G$. $m_i$ is here defined as arbitrary length bytestring which is from a pre-agreed set of possible values $\mathcal{M}$.
+\item Construct the transaction $TX_{A, P_i}$ which pays to destination $P_i$ and \emph{in some manner} broadcast the value $A$.
+\end{itemize}
+
+Note: The italicized items in \textbf{Send} are addressed in SilentPayments by ensuring that $A$ is embedded into the transaction $TX$ itself. In other DKSA protocols a different form of notification could be used; if such protocols revealed more information than only $A$ then the below security arguments might not apply in the same way.
+
+\item \textbf{ObserveReceipt}$(B_{sp}, b_{sc}, A) \rightarrow P_i$.
+\begin{itemize}
+\item Compute candidates $s_i = \mathbb{H}(b_{sc}A, m_i) \forall m_i \in \mathcal{M}$ (note: in practical systems some much smaller subset, or just one value of $m$, may be applicable, for better efficiency). The set of valid messages $\mathcal{M}$ will vary according to the DKSA protocol definition.
+\item Compute candidate destinations $P_i = B_{sp} + s_iG$ and match them to any existent destination on the blockchain.
+
+Notice that this algorithm does \emph{not} require the secret spending key $b_{sp}$, by design.
+
+\end{itemize}
+
+\item \textbf{Spend}$(sk, P, TX) \rightarrow \sigma$.
+\begin{itemize}
+\item Parse $(b_{sp}, b_{sc}) = sk$
+\item Calculate the private key of $P$ as $p = b_{sp} + \mathbb{H}(b_{sc}A, m_i)$ (where $m_i$ was established in the previous step).
+\item Calculate a Schnorr signature $\sigma = (R, s)$ on $TX$ using $p$.
+\end{itemize}
+\end{enumerate}
+
+\vskip 0.3in
+
+First we define a property \textbf{DKSAUnlinkable}:
+
+
+\begin{property}[DKSAUnlinkable]
+A DKSA protocol is unlinkable if, given the recipient’s public keys ($B_{sc}, B_{sp}$), arbitrary access to the hash function $\mathbb{H}$, and to a stealth-address generation oracle $\mathcal{O}^P$, no probabilistic polynomial-time adversary can distinguish with non-negligible advantage whether a given destination pubkey is a valid destination pubkey derived from the recipient’s ``stealth address'' $(B_{sp},B_{sc})$, or a random element of $\mathbb{G}$.
+\end{property}
+
+
+We should note that the provision of the ``stealth-address generation oracle'' $\mathcal{O}^P$ is an important addition: without this, proof of the property may be inadequate, because a realistic adversary may already have knowledge of other, previously generated, destination addresses; if it could use other addresses that are only connected by the use of the same scanning/spending key, to derive knowledge about new addresses generated by other senders, it would not be reasonable to describe the scheme as ``unlinkable'' in this case.
+
+
+
+\begin{theorem}If the DDH problem is hard in $\mathbb{G}$, then SilentPayments is DKSAUnlinkable in the random oracle model for $\mathbb{H}$.
+\end{theorem}
+
+
+\vskip 0.3in
+
+(The reader should note that the DDH hardness assumption is trivially untrue in some groups for which the discrete log problem is hard; see pairings-based cryptography for a relevant example. In SilentPayments specifically, we are focused on secp256k1, for which the DDH assumption is assumed true).
+
+\subsection*{Proof of Theorem 1}
+
+We proceed by reduction. First we define a security game IND-DKSA such that winning the game is equivalent to breaking the property DKSAUnlinkable defined above (see Table 1).
+
+\subsubsection*{Instantiation of random oracles}
+
+We define the protocol function $\mathbb{H}$ using a random oracle $\mathcal{O}^H$ in the normal way, using lazy sampling (the reason for needing a random oracle simulation is explained in the Overview) (see Table 2), and instantiate $\mathcal{O}^P$ by referring to $\mathcal{O}^H$ (see Table 3). Note that $\mathcal{O}^P$ will be called, in the reduction, by a challenger without access to $b_{sc}$. To make the simulation effective, we apply a ``fake scanning key'' $b'$. If instead we only passed $A$ through to $\mathcal{O}^H$, we would fail to simulate correctly: since the adversary may query $\mathcal{O}^H$ on $A$ at any time, it would be able to correlate this result with the value output by $\mathcal{O}^P$ and match them, providing a contradictory output (unless $b_{sc} = 1$).
+
+\vskip 0.1in
+
+Thus in summary we can provide a convincing simulation without actually using the scanning key, thus allowing the reduction to go through in the ROM. The simulation only fails in one specific case: when we call $\mathbb{H}(Z)$ in the steps outlined below, we are calling the hash function at $b_{sc}A$, even though the reduction does not know the value of $b_{sc}$; if this collides with a previously queried value, the result is contradictory (since we used a fake scanning key $b'$ which is different); this failure condition should not occur with probability $> \frac{Q_H+Q_P}{q}$ since this query occurs only once, and the inputs are uniformly random over $\G$, and there are a maximum of $Q_H + Q_P$ entries in $T_H$.
+
+\vskip 0.3 in
+
+Then, we posit an adversary $\mathcal{A}^{\textrm{IND-DKSA}}(Q_H, Q_P)$ with access to $Q_H$ queries to $\mathcal{O}^H$ and $Q_P$ queries to $\mathcal{O}^P$ that, by winning the game can distinguish SilentPayments output keys $P$ from random group elements $Z$. That is, the advantage:
+
+\[
+\Adv^{\textrm{IND-DKSA}}_\A(\lambda) = \left|\Pr[\textrm{IND-DKSA}_\A(1^\lambda)=1]-\tfrac12\right|.
+\]
+
+\ldots is non-negligible for $\mathcal{A}^{\textrm{IND-DKSA}}$.
+
+\vskip 0.3 in
+
+Then, we use $\mathcal{A}^{\textrm{IND-DKSA}}$ to construct $\mathcal{B}^{DDH}$ which is an adversary that can win the standard Decisional Diffie Hellman game (see Table 4), that is, the advantage:
+
+\[
+\Adv^{\textrm{IND-DDH}}_\B(\lambda) = \left|\Pr[\textrm{IND-DDH}_\B(1^\lambda)=1]-\tfrac12\right|.
+\]
+
+\ldots is non-negligible for $\mathcal{B}^{DDH}$, which directly violates the hardness of DDH.
+
+\vskip 0.2 in
+
+Here are the steps by which we construct $\mathcal{B}^{DDH}$ from $\mathcal{A}^{\textrm{IND-DKSA}}$:
+
+\begin{itemize}
+\item Input to $\mathcal{B}^{DDH}$: $(A,B,Z)$ from DDH challenger.
+\item $\B$ sets $B_{sc}=B$, samples $b_{sp}\getsr\Zq$, sets $B_{sp}=b_{sp}G$.
+\item $\B$ simulates $\mathcal{O}^H$ and $\mathcal{O}^P$ as described above. If $\B$ queries at $A_1$ and then later at $b'A_2=A_1$ that is not a collision in $\mathbb{H}$, nor an inconsistency; it's just potentially a negligible-probability successful guess of the value of $b'$. In fact, as noted above, the only failure case for the simulation is as follows: when $\mathbb{H}(Z)$ is called, $Z$ may already exist in $T_H$; and since this query occurred by constructing $b'A_n$ for some $n$-th $\mathcal{O}^P$ query, call the response to that query $P_n$, the adversary $\B$ would deduce $A_n=A$, which is false (because we used $b'$ instead of $b_sc$ in the Diffie Hellman shared secret calculation). Thus an abort is required, as noted below:
+\item Flip a coin $\beta \in {0,1}$. Choose $Z_2\getsr\G$. If $\beta =0$, set $(X_0, X_1) = (B_{sp} + \mathbb{H}(Z)G, Z_2)$, else $(X_0, X_1) = (Z_2, B_{sp} + \mathbb{H}(Z)G)$ (except, as mentioned, if $Z$ already exists in the table $T_H$, in which case we abort with failure). Choose message $m$ at random and thus send the tuple $(A, m, X_0, X_1)$ thus satisfying the interface for IND-DKSA.
+\item Adversary $\mathcal{A}$ returns a bit $b$.
+\item If $\beta = b$ return true to the DDH challenger, else return false.
+\end{itemize}
+
+Thus we argue:
+
+\[
+\Adv^{\textrm{IND-DDH}}_\B(\lambda) = \Adv^{\textrm{IND-DKSA}}_\A(\lambda) - \epsilon.
+\]
+
+\ldots where $\epsilon \simeq \frac{Q_H + Q_P}{q}$ is a negligible function in the security parameter $\lambda$, so that if $\Adv^{\textrm{IND-DKSA}}_\A(\lambda)$ is non-negligible, then so is $\Adv^{\textrm{IND-DDH}}_\B(\lambda)$, and Theorem 1 is proved.
+
+\subsection*{Game Definitions}
+\begin{table}[h]
+\centering
+\caption{Game IND-DKSA}
+\begin{tabular}{|l|>{\raggedright\arraybackslash}p{0.7\linewidth}|}
+\hline
+\textbf{Challenger} & \textbf{Adversary $\A$} \\
+\hline
+ $T_H \leftarrow \emptyset$ & \\
+ Sample $b_{sc},b_{sp}\getsr\Zq$ & \\
+ Set $B_{sc}=b_{sc}G$, $B_{sp}=b_{sp}G$. & \\
+ Give to $\mathcal{A}$: $(B_{sc}, B_{sp}, \mathcal{O}^H, \mathcal{O}^P)$ \\
+ Answer queries to $\mathcal{O}^H$ using Table 2. & \\
+ Answer queries to $\mathcal{O}^P$ using Table 3 \\
+ Sample $A \getsr \mathbb{G}$. &  \\
+ Sample $m \getsr \{0,1\}^*$ \\
+ Flip $b\getsr\{0,1\}$; sample $Z\getsr\G$; & \\
+ compute $P^\star=B_{sp}+\hash(b_{sc}A, m)G$. & \\
+ If $b=0$ set $(X_0, X_1) = (P^\star,Z)$; else  $(Z,P^\star)$. & \\
+ Send to $\mathcal{A}$: $(A, m, X_0, X_1)$ & \\
+ & Outputs guess $\hat{b}$. \\
+\hline
+ Output $1$ iff $\hat{b}=b$. &  \\
+\hline
+\end{tabular}
+\end{table}
+
+
+
+
+
+\begin{table}[h]
+\centering
+\caption{Random oracle $\mathcal{O}^H$}
+\begin{tabular}{|p{0.42\linewidth}|}
+\hline
+Receive query $(X, m) \in (\G, \Zq)$.\\
+If $T_H[(X, m)] = \bot$ sample $h\getsr\Zq$, store $T_H[(X, m)] = h$ \\
+\\
+Return $T_H[(X, m)]$\\
+\hline
+\end{tabular}
+\end{table}
+
+
+\begin{table}[h]
+\centering
+\caption{Stealth address generation oracle $\mathcal{O}^P$}
+\begin{tabular}{|p{0.42\linewidth}|}
+\hline
+If $b' = \bot$, sample $b'\getsr\Zq$. \\
+Receive query $(B_{sp}, A, m) \in (\mathbb{G}, \mathbb{G}, \mathbb{Z}_p)$ \\
+Query $\mathcal{O}_H$ on $(b'A, m)$, obtaining $h \in \Zq$.\\
+Return $P = B_{sp} + hG$\\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering
+\caption{Game IND-DDH}
+\begin{tabular}{|l|>{\raggedright\arraybackslash}p{0.7\linewidth}|}
+\hline
+\textbf{Challenger} & \textbf{Adversary $\B$} \\
+\hline
+ Sample $a,b\getsr\Zq$ & \\
+ Set $A=aG, B=bG$ & \\
+ Flip $\beta\getsr\{0,1\}$ & \\
+ If $\beta=0$, set $Z=abG$, else set $Z\getsr\G$ & \\
+ Give the triple $(A, B, Z)$ to $\B$ & \\
+ & Outputs guess true/false. \\
+\hline
+ Output $1$ if $\B$ returned true and $\beta=0$ &  \\
+ or if $\B$ returned false and $\beta=1$ \\
+\hline
+\end{tabular}
+\end{table}
+
+\end{document}
